@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magical Christmas Tree — 3D 星尘手势圣诞树</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Great+Vibes&family=Noto+Sans+SC:wght@400;700;900&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+
+  <!-- MediaPipe Hands (pinned stable CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+  <!-- Three.js ES Modules Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Fullscreen 3D Canvas -->
+  <div id="scene-container"></div>
+
+  <!-- Golden Hand Raycast Cursor (for Pinch-to-Zoom Photo Wall) -->
+  <div id="hand-cursor" class="hand-cursor" aria-hidden="true"></div>
+
+  <!-- Top Golden Title Overlay -->
+  <header id="title-overlay" class="title-overlay">
+    <h1 id="main-title" class="main-title">Merry Christmas</h1>
+    <p id="sub-title" class="sub-title">MAY YOUR DAYS BE MERRY AND BRIGHT</p>
+  </header>
+
+  <!-- Top-Right Action Bar -->
+  <nav id="top-actions" class="top-actions">
+    <button id="btn-audio" class="glass-btn" title="播放/暂停音乐">
+      <span class="btn-icon" id="audio-icon">♪</span>
+      <span class="btn-label" id="audio-label">音乐</span>
+    </button>
+    <button id="btn-firework" class="glass-btn" title="绽放烟花 (Space)">
+      <span class="btn-icon">✦</span>
+      <span class="btn-label">烟花</span>
+    </button>
+    <button id="btn-pure" class="glass-btn" title="纯享模式 (H)">
+      <span class="btn-icon">◎</span>
+      <span class="btn-label">纯享</span>
+    </button>
+    <button id="btn-settings" class="glass-btn glass-btn-gold" title="自定义文字与配色">
+      <span class="btn-icon">⚙</span>
+      <span class="btn-label">设置</span>
+    </button>
+  </nav>
+
+  <!-- Bottom-Left Camera PiP & Gesture Status -->
+  <aside id="pip-panel" class="pip-panel">
+    <div id="pip-video-wrap" class="pip-video-wrap">
+      <video id="webcam-video" playsinline muted></video>
+      <canvas id="hand-canvas"></canvas>
+      <div id="camera-placeholder" class="camera-placeholder">
+        <span>手势识别未开启</span>
+        <button id="btn-start-camera" class="mini-gold-btn">开启摄像头</button>
+      </div>
+    </div>
+    <div class="pip-footer">
+      <div class="pip-status-row">
+        <span id="status-dot" class="status-dot"></span>
+        <span id="gesture-status" class="gesture-status">等待手势 / 键盘控制</span>
+      </div>
+      <div class="pip-controls">
+        <button id="btn-toggle-pip" class="icon-mini-btn" title="折叠/展开预览">▾</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom-Center Gesture & Shortcut Hint Bar -->
+  <div id="hint-bar" class="hint-bar">
+    <button class="hint-chip" data-action="COUNT_3">☝️3 / <b>3</b></button>
+    <button class="hint-chip" data-action="COUNT_2">✌️2 / <b>2</b></button>
+    <button class="hint-chip" data-action="COUNT_1">☝️1 / <b>1</b></button>
+    <button class="hint-chip" data-action="TEXT_OPEN">🖐 张掌文字 / <b>5</b></button>
+    <button class="hint-chip" data-action="TEXT_OK">👌 OK彩蛋 / <b>O</b></button>
+    <button class="hint-chip" data-action="PHOTO_WALL">👍 照片环绕 / <b>P</b></button>
+    <button class="hint-chip" data-action="TREE">✊ 握拳成树 / <b>F</b></button>
+  </div>
+
+  <!-- Right Collapsible Settings Drawer -->
+  <aside id="settings-drawer" class="settings-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <h2>✦ 个性化定制</h2>
+      <button id="btn-close-settings" class="icon-mini-btn" title="关闭">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <section class="setting-group">
+        <h3>自定义文字</h3>
+        <label class="field">
+          <span>顶部主标题</span>
+          <input id="input-main-title" type="text" maxlength="40" placeholder="Merry Christmas" />
+        </label>
+        <label class="field">
+          <span>顶部副标题</span>
+          <input id="input-sub-title" type="text" maxlength="60" placeholder="MAY YOUR DAYS BE MERRY AND BRIGHT" />
+        </label>
+        <label class="field">
+          <span>🖐 五指张开 — 主祝福文字</span>
+          <input id="input-open-text" type="text" maxlength="20" placeholder="今天你开心了吗？" />
+        </label>
+        <label class="field">
+          <span>👌 OK 手势 — 专属彩蛋文字</span>
+          <input id="input-ok-text" type="text" maxlength="20" placeholder="圣诞快乐 万事胜意" />
+        </label>
+        <label class="field">
+          <span>🎆 3→2→1 倒数结束 — 惊喜文字</span>
+          <input id="input-countdown-text" type="text" maxlength="20" placeholder="愿你岁岁平安" />
+        </label>
+        <label class="checkbox-field">
+          <input id="input-auto-countdown" type="checkbox" />
+          <span>完成 3 → 2 → 1 倒数后自动放烟花并展示惊喜文字</span>
+        </label>
+      </section>
+
+      <section class="setting-group">
+        <h3>星尘配色主题</h3>
+        <div id="theme-grid" class="theme-grid">
+          <button class="theme-card" data-theme="gold">
+            <span class="theme-swatch swatch-gold"></span>
+            <span>香槟流金</span>
+          </button>
+          <button class="theme-card" data-theme="ice">
+            <span class="theme-swatch swatch-ice"></span>
+            <span>冰雪极光</span>
+          </button>
+          <button class="theme-card" data-theme="rose">
+            <span class="theme-swatch swatch-rose"></span>
+            <span>玫金星梦</span>
+          </button>
+          <button class="theme-card" data-theme="emerald">
+            <span class="theme-swatch swatch-emerald"></span>
+            <span>翡翠圣诞</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="setting-group">
+        <h3>3D 照片墙（👍 点赞或按 P 切换）</h3>
+        <div class="audio-upload-row">
+          <span id="photo-count-label" class="track-name">当前使用内置节日纪念卡（6 张）</span>
+          <label class="upload-label">
+            上传照片
+            <input id="input-photo-files" type="file" accept="image/*" multiple hidden />
+          </label>
+        </div>
+        <div id="photo-thumb-grid" class="photo-thumb-grid"></div>
+        <div class="slider-group">
+          <label class="slider-field">
+            <div class="slider-header">
+              <span>环绕悬浮大小</span>
+              <b id="val-photo-float">0.72x</b>
+            </div>
+            <input id="input-photo-float" type="range" min="0.35" max="1.6" step="0.05" value="0.72" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-header">
+              <span>放大特写大小</span>
+              <b id="val-photo-zoom">2.00x</b>
+            </div>
+            <input id="input-photo-zoom" type="range" min="1.2" max="3.2" step="0.1" value="2.0" />
+          </label>
+        </div>
+      </section>
+
+      <section class="setting-group">
+        <h3>背景音乐与律动</h3>
+        <div class="audio-upload-row">
+          <span id="audio-track-name" class="track-name">内置八音盒 · Jingle Bells</span>
+          <label class="upload-label">
+            上传音乐
+            <input id="input-audio-file" type="file" accept="audio/*" hidden />
+          </label>
+        </div>
+      </section>
+
+      <section class="setting-actions">
+        <button id="btn-apply-settings" class="primary-gold-btn">应用并保存设置</button>
+        <button id="btn-copy-share" class="secondary-btn">复制专属分享链接</button>
+        <button id="btn-reset-settings" class="ghost-btn">恢复默认配置</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
